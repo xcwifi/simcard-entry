@@ -7,13 +7,14 @@
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
  margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;
  background:#f5f7fa;color:#333}
-.card{text-align:center;padding:32px;max-width:90%}
+.card{text-align:center;padding:32px;max-width:92%}
 .spin{width:36px;height:36px;margin:0 auto 20px;border:3px solid #d0d7e2;
  border-top-color:#2b7fff;border-radius:50%;animation:r .8s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}
 h1{font-size:18px;font-weight:600;margin:0 0 8px}
 p{font-size:14px;color:#666;line-height:1.6;margin:0}
 a{color:#2b7fff}
+.small{font-size:12px;color:#999;margin-top:12px}
 </style></head>
 <body><div class="card">
 <div class="spin"></div>
@@ -21,49 +22,27 @@ a{color:#2b7fff}
 <p id="s">正在获取最新地址…</p>
 <script>
 var GIST_RAW = "https://gist.githubusercontent.com/xcwifi/ffbbf910633f7fdc9d9939ef407de1ab/raw/simcard-url.json";
-var RETRY_MAX = 10;      // 最多重试次数
-var RETRY_GAP = 2500;    // 每次重试间隔(ms)
-
 function getGist(cb){
   fetch(GIST_RAW + "?t=" + Date.now(), {cache:"no-store"})
     .then(function(r){return r.json();})
-    .then(function(d){cb(d && d.url ? d.url : null);})
+    .then(function(d){cb(d && d.url ? d : null);})
     .catch(function(){cb(null);});
 }
-
-// 用 Image 探测目标是否存活（跨域可行，不依赖 CORS）
-function probe(url, cb){
-  var img = new Image();
-  var done = false;
-  var timer = setTimeout(function(){ if(!done){done=true;cb(false);} }, 8000);
-  img.onload  = function(){ if(!done){done=true;clearTimeout(timer);cb(true);} };
-  img.onerror = function(){ if(!done){done=true;clearTimeout(timer);cb(false);} };
-  img.src = url + "/logo.png?t=" + Date.now();
+function go(d){
+  document.getElementById("s").textContent = "已获取最新地址，正在打开…";
+  location.replace(d.url + "?w=main");
 }
-
-function attempt(n){
-  if(n > RETRY_MAX){
+// 连读两次（间隔 400ms）：守护若正在换址，取第二次的更新值，降低撞上空窗概率
+getGist(function(a){
+  if(!a){
     document.getElementById("s").innerHTML =
-      "暂时无法连接，请稍后再打开。<br>" +
-      "<a href='javascript:location.reload()'>点此重试</a><br>" +
-      "<span style='font-size:12px;color:#999'>若一直失败，请在企业微信点最新一条通知里的链接。</span>";
+      "获取地址失败。<a href='javascript:location.reload()'>点此重试</a><br>" +
+      "<span class='small'>若一直失败，请在企业微信点最新一条通知链接。</span>";
     return;
   }
-  document.getElementById("s").textContent =
-    n > 1 ? ("地址正在更新，正在重试(" + n + "/" + RETRY_MAX + ")…") : "正在获取最新地址…";
-  getGist(function(url){
-    if(!url){ setTimeout(function(){attempt(n+1);}, RETRY_GAP); return; }
-    probe(url, function(ok){
-      if(ok){
-        document.getElementById("s").textContent = "已连接，正在打开…";
-        location.replace(url + "?w=main");
-      } else {
-        // 目标失效：等守护更新 Gist 后重试
-        setTimeout(function(){attempt(n+1);}, RETRY_GAP);
-      }
-    });
-  });
-}
-attempt(1);
+  setTimeout(function(){
+    getGist(function(b){ go(b && b.updated !== a.updated ? b : a); });
+  }, 400);
+});
 </script>
 </div></body></html>
